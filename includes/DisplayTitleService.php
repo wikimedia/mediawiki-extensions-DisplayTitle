@@ -37,11 +37,13 @@ class DisplayTitleService {
 	public const CONSTRUCTOR_OPTIONS = [
 		'DisplayTitleHideSubtitle',
 		'DisplayTitleExcludes',
+		'DisplayTitleExcludeLinksToNamespaces',
 		'DisplayTitleFollowRedirects'
 	];
 
 	private readonly bool $hideSubtitle;
 	private readonly array $excludes;
+	private readonly array $excludeLinksToNamespaces;
 	private readonly bool $followRedirects;
 
 	public function __construct(
@@ -54,6 +56,7 @@ class DisplayTitleService {
 		$options->assertRequiredOptions( self::CONSTRUCTOR_OPTIONS );
 		$this->hideSubtitle = $options->get( 'DisplayTitleHideSubtitle' );
 		$this->excludes = $options->get( 'DisplayTitleExcludes' );
+		$this->excludeLinksToNamespaces = $options->get( 'DisplayTitleExcludeLinksToNamespaces' );
 		$this->followRedirects = $options->get( 'DisplayTitleFollowRedirects' );
 	}
 
@@ -73,6 +76,11 @@ class DisplayTitleService {
 	public function handleLink( string $pageTitle, Title $target, &$html, bool $wrap ) {
 		// Do not use DisplayTitle if current page is defined in $wgDisplayTitleExcludes
 		if ( in_array( $pageTitle, $this->excludes ) ) {
+			return;
+		}
+
+		// Do not use DisplayTitle if the target title namespace is defined in $wgDisplayTitleExcludeLinksToNamespaces
+		if ( in_array( $target->getNamespace(), $this->excludeLinksToNamespaces ) ) {
 			return;
 		}
 
