@@ -958,6 +958,130 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 	}
 
 	/**
+	 * @dataProvider provideTestExcludeLinksToNamespacesWithParsers
+	 */
+	public function testExcludeLinksToNamespaces(
+		$testName, $titleText, $wikitext, $extraPages, $expectedLinkText, $useParsoid
+	) {
+		$this->overrideConfigValue( 'DisplayTitleExcludeLinksToNamespaces', [ NS_USER ] );
+		Title::clearCaches();
+		$wikiPageFactory = $this->getServiceContainer()->getWikiPageFactory();
+
+		$user = $this->getTestSysop()->getUser();
+		foreach ( $extraPages as $extraTitle => $extraWikitext ) {
+			$page = $wikiPageFactory->newFromTitle( Title::newFromText( $extraTitle ) );
+			$updater = $page->newPageUpdater( $user );
+			$updater->setContent( 'main', new WikitextContent( $extraWikitext ) );
+			$updater->saveRevision(
+				CommentStoreComment::newUnsavedComment( 'new test page' ),
+				EDIT_AUTOSUMMARY
+			);
+		}
+
+		$title = Title::newFromText( $titleText );
+		$content = new WikitextContent( $wikitext );
+		$parserOptions = new ParserOptions( $user );
+		$parserOptions->setRemoveComments( true );
+		$parserOptions->setUseParsoid( $useParsoid );
+		$contentRenderer = $this->getServiceContainer()->getContentRenderer();
+		$parserOutput = $contentRenderer->getParserOutput( $content, $title->toPageIdentity(), null, $parserOptions );
+		$actual = $parserOutput->runOutputPipeline( $parserOptions )->getContentHolderText();
+
+		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
+	}
+
+	public function provideTestExcludeLinksToNamespacesWithParsers() {
+		return $this->withParsers( $this->provideTestExcludeLinksToNamespaces() );
+	}
+
+	public function provideTestExcludeLinksToNamespaces() {
+		// link to user page with display title
+		$extraPages = [
+			'User:Dingo Page' => '{{DISPLAYTITLE:Zebra}}'
+		];
+
+		yield [
+			'Link to user page with display title, no link text',
+			'Test Page',
+			'[[User:Dingo Page]]',
+			$extraPages,
+			'User:Dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, lower case page title, no link text',
+			'Test Page',
+			'[[User:dingo Page]]',
+			$extraPages,
+			'User:dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, fragment, no link text',
+			'Test Page',
+			'[[User:Dingo Page#Fragment]]',
+			$extraPages,
+			'User:Dingo Page#Fragment'
+		];
+
+		yield [
+			'Link to user page with display title, page name link text',
+			'Test Page',
+			'[[User:Dingo Page|User:Dingo Page]]',
+			$extraPages,
+			'User:Dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, page name with underscores link text',
+			'Test Page',
+			'[[User:Dingo Page|User:Dingo_Page]]',
+			$extraPages,
+			'User:Dingo_Page'
+		];
+
+		yield [
+			'Link to user page with display title, lowercase page name, page name link text',
+			'Test Page',
+			'[[User:dingo Page|User:Dingo Page]]',
+			$extraPages,
+			'User:Dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, lowercase page name, lowercase page name link text',
+			'Test Page',
+			'[[User:dingo Page|User:dingo Page]]',
+			$extraPages,
+			'User:dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, lowercase page name link text',
+			'Test Page',
+			'[[User:Dingo Page|User:dingo Page]]',
+			$extraPages,
+			'User:dingo Page'
+		];
+
+		yield [
+			'Link to user page with display title, other link text',
+			'Test Page',
+			'[[User:Dingo Page|Coyote]]',
+			$extraPages,
+			'Coyote'
+		];
+
+		yield [
+			'Link to user page with display title, lowercase page name, other link text',
+			'Test Page',
+			'[[User:dingo Page|Coyote]]',
+			$extraPages,
+			'Coyote'
+		];
+	}
+
+	/**
 	 * Run each case with the legacy parser and with Parsoid.
 	 *
 	 * @param iterable $cases
