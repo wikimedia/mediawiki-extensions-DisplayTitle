@@ -129,6 +129,26 @@ class DisplayTitleHooks implements
 	}
 
 	/**
+	 * Implements ParserOutputPostCacheTransform hook.
+	 * See https://www.mediawiki.org/wiki/Manual:Hooks/ParserOutputPostCacheTransform
+	 * Handle links in Parsoid output, which does not run the link hooks above.
+	 *
+	 * @since 4.2
+	 * @param ParserOutput $parserOutput
+	 * @param string &$text
+	 * @param array &$options
+	 */
+	public function onParserOutputPostCacheTransform( $parserOutput, &$text, &$options ): void {
+		if ( !str_contains( $text, 'mw:WikiLink' ) ) {
+			return;
+		}
+		$pageTitle = RequestContext::getMain()->hasTitle() ?
+			RequestContext::getMain()->getTitle()->getPrefixedText() :
+			null;
+		$text = $this->displayTitleService->handleParsoidLinks( $text, $pageTitle );
+	}
+
+	/**
 	 * Implements SelfLinkBegin hook.
 	 * See https://www.mediawiki.org/wiki/Manual:Hooks/SelfLinkBegin
 	 * Handle self links.

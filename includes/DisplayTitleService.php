@@ -29,6 +29,9 @@ use MediaWiki\Page\RedirectLookup;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\Title;
+use Wikimedia\Parsoid\Utils\ContentUtils;
+use Wikimedia\Parsoid\Utils\DOMCompat;
+use Wikimedia\Parsoid\Utils\DOMUtils;
 
 class DisplayTitleService {
 	public const CONSTRUCTOR_OPTIONS = [
@@ -128,6 +131,70 @@ class DisplayTitleService {
 		if ( !$customized ) {
 			$this->getDisplayTitle( $target, $html, $wrap );
 		}
+	}
+
+	/**
+	 * Apply handleLink() to the wikilinks in Parsoid HTML. Parsoid builds its
+	 * links without the HtmlPageLinkRendererBegin and SelfLinkBegin hooks.
+	 *
+	 * @since 4.2
+	 * @param string $html Parsoid HTML, before relative links are expanded
+	 * @param string|null $pageTitle Prefixed text of the page being viewed
+	 * @return string The HTML, unchanged if no link text changed
+	 */
+	public function handleParsoidLinks( string $html, ?string $pageTitle ): string {
+		$fragment = DOMUtils::parseHTMLToFragment( DOMCompat::newDocument( true ), $html );
+		$changed = false;
+		foreach ( DOMCompat::querySelectorAll( $fragment, 'a[rel~="mw:WikiLink"]' ) as $link ) {
+			$target = $this->getParsoidLinkTarget( $link->getAttribute( 'href' ) );
+			if ( $target === null ) {
+				continue;
+			}
+			$classes = DOMCompat::getClassList( $link );
+			$isSelfLink = $classes->contains( 'mw-selflink' ) || $classes->contains( 'mw-selflink-fragment' );
+			$linkPage = $isSelfLink ? $target->getPrefixedText() : $pageTitle;
+			if ( $linkPage === null ) {
+				continue;
+			}
+			$original = DOMCompat::getInnerHTML( $link );
+			// Parsoid escapes '&' in link text, which the legacy parser passes
+			// to the link hooks as is; handleLink() compares it with page names.
+			$input = strtr( $original, [ '&amp;' => '&' ] );
+			// Self links are handled as in onSelfLinkBegin(), others as in
+			// onHtmlPageLinkRendererBegin().
+			$text = $isSelfLink ? $input : new HtmlArmor( $input );
+			$this->handleLink( $linkPage, $target, $text, !$isSelfLink );
+			$text = (string)( $text instanceof HtmlArmor ? HtmlArmor::getHtml( $text ) : $text );
+			if ( $text === $input ) {
+				continue;
+			}
+			if ( str_starts_with( $input, $text . '#' ) ) {
+				// handleLink() removed the fragment from the link text
+				$text = strtr( $text, [ '&' => '&amp;' ] );
+			}
+			if ( $text !== $original ) {
+				DOMCompat::setInnerHTML( $link, $text );
+				$changed = true;
+			}
+		}
+		return $changed ? ContentUtils::toXML( $fragment, [ 'innerXML' => true ] ) : $html;
+	}
+
+	/**
+	 * @param string|null $href A Parsoid wikilink href, such as ./Page_name#Fragment
+	 * @return Title|null
+	 */
+	private function getParsoidLinkTarget( ?string $href ): ?Title {
+		if ( $href === null || !str_starts_with( $href, './' ) ) {
+			return null;
+		}
+		[ $path, $fragment ] = array_pad( explode( '#', substr( $href, 2 ), 2 ), 2, '' );
+		$path = explode( '?', $path, 2 )[0];
+		$title = Title::newFromText( rawurldecode( $path ) );
+		if ( $title !== null && $fragment !== '' ) {
+			$title = $title->createFragmentTarget( str_replace( '_', ' ', rawurldecode( $fragment ) ) );
+		}
+		return $title;
 	}
 
 	/**

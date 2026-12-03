@@ -12,6 +12,8 @@ use WikitextContent;
 /**
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onHtmlPageLinkRendererBegin
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onSelfLinkBegin
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onParserOutputPostCacheTransform
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleParsoidLinks
  * @group Database
  *
  * Elephant Page = regular content page (no display title)
@@ -35,9 +37,9 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 	}
 
 	/**
-	 * @dataProvider provideTestLinks
+	 * @dataProvider provideTestLinksWithParsers
 	 */
-	public function testLinks( $testName, $titleText, $wikitext, $extraPages, $expectedLinkText ) {
+	public function testLinks( $testName, $titleText, $wikitext, $extraPages, $expectedLinkText, $useParsoid ) {
 		Title::clearCaches();
 		$wikiPageFactory = $this->getServiceContainer()->getWikiPageFactory();
 
@@ -56,11 +58,16 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$content = new WikitextContent( $wikitext );
 		$parserOptions = new ParserOptions( $user );
 		$parserOptions->setRemoveComments( true );
+		$parserOptions->setUseParsoid( $useParsoid );
 		$contentRenderer = $this->getServiceContainer()->getContentRenderer();
 		$parserOutput = $contentRenderer->getParserOutput( $content, $title->toPageIdentity(), null, $parserOptions );
 		$actual = $parserOutput->runOutputPipeline( $parserOptions )->getContentHolderText();
 
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
+	}
+
+	public function provideTestLinksWithParsers() {
+		return $this->withParsers( $this->provideTestLinks() );
 	}
 
 	public function provideTestLinks() {
@@ -575,12 +582,42 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			$extraPages,
 			'Coyote'
 		];
+
+		// link to pages with an ampersand in the page name
+		$extraPages = [
+			'Ant & Bee Page' => '{{DISPLAYTITLE:Wasp}}',
+			'Moth & Fly Page' => 'Content'
+		];
+
+		yield [
+			'Link to page with ampersand and display title, no link text',
+			'Test Page',
+			'[[Ant & Bee Page]]',
+			$extraPages,
+			'Wasp'
+		];
+
+		yield [
+			'Link to page with ampersand and display title, fragment, no link text',
+			'Test Page',
+			'[[Ant & Bee Page#Fragment]]',
+			$extraPages,
+			'Wasp'
+		];
+
+		yield [
+			'Link to page with ampersand without display title, fragment, no link text',
+			'Test Page',
+			'[[Moth & Fly Page#Fragment]]',
+			$extraPages,
+			'Moth &amp; Fly Page'
+		];
 	}
 
 	/**
-	 * @dataProvider provideTestSelfLinks
+	 * @dataProvider provideTestSelfLinksWithParsers
 	 */
-	public function testSelfLinks( $testName, $titleText, $wikitext, $expectedLinkText ) {
+	public function testSelfLinks( $testName, $titleText, $wikitext, $expectedLinkText, $useParsoid ) {
 		Title::clearCaches();
 		$wikiPageFactory = $this->getServiceContainer()->getWikiPageFactory();
 
@@ -598,11 +635,16 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 
 		$parserOptions = new ParserOptions( $user );
 		$parserOptions->setRemoveComments( true );
+		$parserOptions->setUseParsoid( $useParsoid );
 		$contentRenderer = $this->getServiceContainer()->getContentRenderer();
 		$parserOutput = $contentRenderer->getParserOutput( $content, $title->toPageIdentity(), null, $parserOptions );
 		$actual = $parserOutput->runOutputPipeline( $parserOptions )->getContentHolderText();
 
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
+	}
+
+	public function provideTestSelfLinksWithParsers() {
+		return $this->withParsers( $this->provideTestSelfLinks() );
 	}
 
 	public function provideTestSelfLinks() {
@@ -763,6 +805,13 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'{{DISPLAYTITLE:Zebra}}[[sable Page|Coyote]]',
 			'Coyote'
 		];
+
+		yield [
+			'Self link to page with ampersand and display title, no link text',
+			'Ant & Sable Page',
+			'{{DISPLAYTITLE:Zebra}}[[Ant & Sable Page]]',
+			'Zebra'
+		];
 	}
 
 	/**
@@ -841,9 +890,9 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 	}
 
 	/**
-	 * @dataProvider provideTestNoFollowRedirect
+	 * @dataProvider provideTestNoFollowRedirectWithParsers
 	 */
-	public function testNoFollowRedirect( $testName, $wikitext ) {
+	public function testNoFollowRedirect( $testName, $wikitext, $useParsoid ) {
 		$this->overrideConfigValue( 'DisplayTitleFollowRedirects', false );
 		Title::clearCaches();
 		$wikiPageFactory = $this->getServiceContainer()->getWikiPageFactory();
@@ -868,11 +917,16 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$content = new WikitextContent( $wikitext );
 		$parserOptions = new ParserOptions( $user );
 		$parserOptions->setRemoveComments( true );
+		$parserOptions->setUseParsoid( $useParsoid );
 		$contentRenderer = $this->getServiceContainer()->getContentRenderer();
 		$parserOutput = $contentRenderer->getParserOutput( $content, $title->toPageIdentity(), null, $parserOptions );
 		$actual = $parserOutput->runOutputPipeline( $parserOptions )->getContentHolderText();
 
 		$this->assertStringNotContainsString( '>Zebra</a>', $actual, $testName );
+	}
+
+	public function provideTestNoFollowRedirectWithParsers() {
+		return $this->withParsers( $this->provideTestNoFollowRedirect() );
 	}
 
 	public function provideTestNoFollowRedirect() {
@@ -901,5 +955,18 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'Redirect to page with display title, lowercase page name, page name link text',
 			'[[redirect To Dingo Page|Redirect To Dingo Page]]'
 		];
+	}
+
+	/**
+	 * Run each case with the legacy parser and with Parsoid.
+	 *
+	 * @param iterable $cases
+	 * @return Generator
+	 */
+	private function withParsers( iterable $cases ) {
+		foreach ( $cases as $case ) {
+			yield $case[0] . ' (legacy parser)' => [ ...$case, false ];
+			yield $case[0] . ' (Parsoid)' => [ ...$case, true ];
+		}
 	}
 }
