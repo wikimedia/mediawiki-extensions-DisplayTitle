@@ -1,6 +1,6 @@
 {
 	"name": "DisplayTitle",
-	"version": "4.2.0",
+	"version": "4.3.0",
 	"author": [
 		"[https://www.mediawiki.org/wiki/User:Cindy.cicalese Cindy Cicalese]",
 		"[https://www.semantic-mediawiki.org/wiki/User:Oetterer Tobias Oetterer]"
@@ -49,6 +49,12 @@
 		"ScribuntoExternalLibraries": "scribunto"
 	},
 	"config": {
+		"PagePropLinkInvalidations": {
+			"value": {
+				"displaytitle": "pagelinks"
+			},
+			"merge_strategy": "array_plus"
+		},
 		"DisplayTitleHideSubtitle": {
 			"value": false
 		},
