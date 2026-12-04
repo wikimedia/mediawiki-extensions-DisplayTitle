@@ -66,11 +66,11 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
 	}
 
-	public function provideTestLinksWithParsers() {
-		return $this->withParsers( $this->provideTestLinks() );
+	public static function provideTestLinksWithParsers() {
+		return self::withParsers( self::provideTestLinks() );
 	}
 
-	public function provideTestLinks() {
+	public static function provideTestLinks() {
 		// link to content page without display title
 		$extraPages = [
 			'Elephant Page' => 'Content'
@@ -643,11 +643,11 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
 	}
 
-	public function provideTestSelfLinksWithParsers() {
-		return $this->withParsers( $this->provideTestSelfLinks() );
+	public static function provideTestSelfLinksWithParsers() {
+		return self::withParsers( self::provideTestSelfLinks() );
 	}
 
-	public function provideTestSelfLinks() {
+	public static function provideTestSelfLinks() {
 		// self link to content page without display title
 
 		yield [
@@ -845,7 +845,7 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
 	}
 
-	public function provideTestCategoryLinks() {
+	public static function provideTestCategoryLinks() {
 		// link to category page without display title
 		$extraPages = [
 			'Category:Elephant Category' => 'Content'
@@ -925,11 +925,11 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( '>Zebra</a>', $actual, $testName );
 	}
 
-	public function provideTestNoFollowRedirectWithParsers() {
-		return $this->withParsers( $this->provideTestNoFollowRedirect() );
+	public static function provideTestNoFollowRedirectWithParsers() {
+		return self::withParsers( self::provideTestNoFollowRedirect() );
 	}
 
-	public function provideTestNoFollowRedirect() {
+	public static function provideTestNoFollowRedirect() {
 		// link to redirect to content page with display title
 		yield [
 			'Redirect to page with display title, no link text',
@@ -990,11 +990,11 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
 	}
 
-	public function provideTestExcludeLinksToNamespacesWithParsers() {
-		return $this->withParsers( $this->provideTestExcludeLinksToNamespaces() );
+	public static function provideTestExcludeLinksToNamespacesWithParsers() {
+		return self::withParsers( self::provideTestExcludeLinksToNamespaces() );
 	}
 
-	public function provideTestExcludeLinksToNamespaces() {
+	public static function provideTestExcludeLinksToNamespaces() {
 		// link to user page with display title
 		$extraPages = [
 			'User:Dingo Page' => '{{DISPLAYTITLE:Zebra}}'
@@ -1087,7 +1087,7 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 	 * @param iterable $cases
 	 * @return Generator
 	 */
-	private function withParsers( iterable $cases ) {
+	private static function withParsers( iterable $cases ) {
 		foreach ( $cases as $case ) {
 			yield $case[0] . ' (legacy parser)' => [ ...$case, false ];
 			yield $case[0] . ' (Parsoid)' => [ ...$case, true ];
