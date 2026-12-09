@@ -14,6 +14,8 @@ use WikitextContent;
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onSelfLinkBegin
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onParserOutputPostCacheTransform
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleParsoidLinks
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleLink
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithOtherNamespaceName
  * @group Database
  *
  * Elephant Page = regular content page (no display title)
@@ -611,6 +613,137 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'[[Moth & Fly Page#Fragment]]',
 			$extraPages,
 			'Moth &amp; Fly Page'
+		];
+	}
+
+	/**
+	 * @dataProvider provideTestNamespaceNamesWithParsers
+	 */
+	public function testNamespaceNames( $testName, $config, $gender, $wikitext, $expectedLinkText, $useParsoid ) {
+		$this->overrideConfigValues( $config );
+		Title::clearCaches();
+		$services = $this->getServiceContainer();
+
+		if ( $gender !== null ) {
+			$owner = $services->getUserFactory()->newFromName( 'Dingo Page' );
+			$owner->addToDatabase();
+			$services->getUserOptionsManager()->setOption( $owner, 'gender', $gender );
+			$services->getUserOptionsManager()->saveOptions( $owner );
+		}
+
+		$user = $this->getTestSysop()->getUser();
+		$page = $services->getWikiPageFactory()->newFromTitle( Title::newFromText( 'User:Dingo Page' ) );
+		$updater = $page->newPageUpdater( $user );
+		$updater->setContent( 'main', new WikitextContent( '{{DISPLAYTITLE:Zebra}}' ) );
+		$updater->saveRevision(
+			CommentStoreComment::newUnsavedComment( 'new test page' ),
+			EDIT_AUTOSUMMARY
+		);
+
+		$title = Title::newFromText( 'Test Page' );
+		$content = new WikitextContent( $wikitext );
+		$parserOptions = new ParserOptions( $user );
+		$parserOptions->setRemoveComments( true );
+		$parserOptions->setUseParsoid( $useParsoid );
+		$parserOutput = $services->getContentRenderer()
+			->getParserOutput( $content, $title->toPageIdentity(), null, $parserOptions );
+		$actual = $parserOutput->runOutputPipeline( $parserOptions )->getContentHolderText();
+
+		$this->assertStringContainsString( '>' . $expectedLinkText . '</a>', $actual, $testName );
+	}
+
+	public static function provideTestNamespaceNamesWithParsers() {
+		return self::withParsers( self::provideTestNamespaceNames() );
+	}
+
+	public static function provideTestNamespaceNames() {
+		// German has a male and a female form of the user namespace
+		$german = [ 'LanguageCode' => 'de' ];
+
+		yield [
+			'Gendered namespace, default form',
+			$german, null,
+			'[[Benutzer:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, female form, owner has no gender set',
+			$german, null,
+			'[[Benutzerin:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, canonical name',
+			$german, null,
+			'[[User:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, lowercase namespace name',
+			$german, null,
+			'[[benutzerin:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, fragment',
+			$german, null,
+			'[[Benutzerin:Dingo Page#Fragment]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, lowercase page name',
+			$german, null,
+			'[[Benutzerin:dingo Page]]',
+			'Benutzerin:dingo Page'
+		];
+
+		yield [
+			'Gendered namespace, other link text',
+			$german, null,
+			'[[Benutzerin:Dingo Page|Coyote]]',
+			'Coyote'
+		];
+
+		yield [
+			'Gendered namespace, male form, owner is female',
+			$german, 'female',
+			'[[Benutzer:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, female form, owner is female',
+			$german, 'female',
+			'[[Benutzerin:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Gendered namespace, canonical name, owner is female',
+			$german, 'female',
+			'[[User:Dingo Page]]',
+			'Zebra'
+		];
+
+		$alias = [ 'NamespaceAliases' => [ 'U' => NS_USER ] ];
+
+		yield [
+			'Namespace alias',
+			$alias, null,
+			'[[U:Dingo Page]]',
+			'Zebra'
+		];
+
+		yield [
+			'Namespace alias, other link text',
+			$alias, null,
+			'[[U:Dingo Page|Coyote]]',
+			'Coyote'
 		];
 	}
 

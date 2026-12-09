@@ -32,7 +32,8 @@ return [
 				$services->getNamespaceInfo(),
 				$services->getRedirectLookup(),
 				$services->getPageProps(),
-				$services->getWikiPageFactory()
+				$services->getWikiPageFactory(),
+				$services->getContentLanguage()
 			);
 		},
 ];
