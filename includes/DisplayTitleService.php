@@ -23,6 +23,7 @@ namespace MediaWiki\Extension\DisplayTitle;
 
 use HtmlArmor;
 use MediaWiki\Config\ServiceOptions;
+use MediaWiki\Language\Language;
 use MediaWiki\Output\OutputPage;
 use MediaWiki\Page\PageProps;
 use MediaWiki\Page\RedirectLookup;
@@ -52,6 +53,7 @@ class DisplayTitleService {
 		private readonly RedirectLookup $redirectLookup,
 		private readonly PageProps $pageProps,
 		private readonly WikiPageFactory $wikiPageFactory,
+		private readonly Language $contentLanguage,
 	) {
 		$options->assertRequiredOptions( self::CONSTRUCTOR_OPTIONS );
 		$this->hideSubtitle = $options->get( 'DisplayTitleHideSubtitle' );
@@ -128,17 +130,36 @@ class DisplayTitleService {
 					if ( $wrap ) {
 						$html = new HtmlArmor( $text );
 					}
-					$customized = $text !== $target->getPrefixedText() && $text !== $target->getText();
+					$customized = $text !== $target->getPrefixedText() && $text !== $target->getText()
+						&& !$this->isPageNameWithOtherNamespaceName( $text, $target );
 				}
 			} else {
 				$customized = $text !== null
 					&& $text !== $target->getPrefixedText()
-					&& $text !== $target->getSubpageText();
+					&& $text !== $target->getSubpageText()
+					&& !$this->isPageNameWithOtherNamespaceName( $text, $target );
 			}
 		}
 		if ( !$customized ) {
 			$this->getDisplayTitle( $target, $html, $wrap );
 		}
+	}
+
+	/**
+	 * Whether the link text is the target's page name with its namespace written
+	 * another way than getPrefixedText() does: the canonical name, an alias, or the
+	 * other gender form of a user namespace.
+	 *
+	 * @param string $text
+	 * @param Title $target
+	 * @return bool
+	 */
+	private function isPageNameWithOtherNamespaceName( string $text, Title $target ): bool {
+		$parts = explode( ':', $text, 2 );
+		if ( count( $parts ) < 2 || $target->getNamespace() === NS_MAIN || $parts[1] !== $target->getText() ) {
+			return false;
+		}
+		return $this->contentLanguage->getNsIndex( strtr( $parts[0], ' ', '_' ) ) === $target->getNamespace();
 	}
 
 	/**
