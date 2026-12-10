@@ -30,6 +30,9 @@ use MediaWiki\Page\RedirectLookup;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\Title;
+use Wikimedia\Parsoid\Core\TOCData;
+use Wikimedia\Parsoid\DOM\Comment;
+use Wikimedia\Parsoid\DOM\Element;
 use Wikimedia\Parsoid\Utils\ContentUtils;
 use Wikimedia\Parsoid\Utils\DOMCompat;
 use Wikimedia\Parsoid\Utils\DOMUtils;
@@ -169,11 +172,13 @@ class DisplayTitleService {
 	 * @since 4.2
 	 * @param string $html Parsoid HTML, before relative links are expanded
 	 * @param string|null $pageTitle Prefixed text of the page being viewed
+	 * @param TOCData|null $tocData Table of contents to update for headings with changed links
 	 * @return string The HTML, unchanged if no link text changed
 	 */
-	public function handleParsoidLinks( string $html, ?string $pageTitle ): string {
+	public function handleParsoidLinks( string $html, ?string $pageTitle, ?TOCData $tocData = null ): string {
 		$fragment = DOMUtils::parseHTMLToFragment( DOMCompat::newDocument( true ), $html );
 		$changed = false;
+		$headings = [];
 		foreach ( DOMCompat::querySelectorAll( $fragment, 'a[rel~="mw:WikiLink"]' ) as $link ) {
 			$target = $this->getParsoidLinkTarget( $link->getAttribute( 'href' ) );
 			if ( $target === null ) {
@@ -204,9 +209,121 @@ class DisplayTitleService {
 			if ( $text !== $original ) {
 				DOMCompat::setInnerHTML( $link, $text );
 				$changed = true;
+				$heading = $link->parentNode;
+				while ( $heading !== null && !DOMUtils::isHeading( $heading ) ) {
+					$heading = $heading->parentNode;
+				}
+				if ( $heading instanceof Element ) {
+					$headings[spl_object_id( $heading )] = $heading;
+				}
+			}
+		}
+		if ( $tocData !== null ) {
+			foreach ( $headings as $heading ) {
+				$this->updateTocLine( $heading, $heading->getAttribute( 'id' ), $tocData );
 			}
 		}
 		return $changed ? ContentUtils::toXML( $fragment, [ 'innerXML' => true ] ) : $html;
+	}
+
+	/**
+	 * Update the table of contents lines of headings with links in legacy parser
+	 * output, which the parser builds from the link text in the wikitext rather than
+	 * from the link text after the link hooks have run.
+	 *
+	 * @param string $html Legacy parser HTML, after the links are rendered
+	 * @param TOCData $tocData
+	 */
+	public function updateTocLines( string $html, TOCData $tocData ): void {
+		$fragment = DOMUtils::parseHTMLToFragment( DOMCompat::newDocument( true ), $html );
+		foreach ( DOMCompat::querySelectorAll( $fragment, '[data-mw-anchor]' ) as $heading ) {
+			if ( DOMCompat::querySelector( $heading, 'a' ) !== null ) {
+				$this->updateTocLine( $heading, $heading->getAttribute( 'data-mw-anchor' ), $tocData );
+			}
+		}
+	}
+
+	/**
+	 * Set the table of contents line of the section with the given anchor to
+	 * the content of its heading, cleaned up as the parsers do.
+	 *
+	 * @param Element $heading
+	 * @param string $anchor
+	 * @param TOCData $tocData
+	 */
+	private function updateTocLine( Element $heading, string $anchor, TOCData $tocData ): void {
+		foreach ( $tocData->getSections() as $section ) {
+			if ( $section->anchor !== $anchor ) {
+				continue;
+			}
+			$clone = $heading->cloneNode( true );
+			'@phan-var Element $clone';
+			if ( $this->cleanUpTocLine( $clone ) ) {
+				$line = trim( DOMCompat::getInnerHTML( $clone ) );
+				if ( $line !== '' ) {
+					$section->line = $line;
+				}
+			}
+			return;
+		}
+	}
+
+	/**
+	 * Remove the markup that the parsers leave out of table of contents lines.
+	 * Follows Parser::cleanUpTocLine() in core and Headings::processHeadingContent()
+	 * in Parsoid.
+	 *
+	 * @param Element $container
+	 * @return bool false if the content has markup this does not handle, so the
+	 *  line should be left as the parser made it
+	 */
+	private function cleanUpTocLine( Element $container ): bool {
+		$allowedTags = [ 'span', 'sup', 'sub', 'bdi', 'i', 'b', 's', 'strike', 'q' ];
+		$node = $container->firstChild;
+		while ( $node !== null ) {
+			$next = $node->nextSibling;
+			if ( $node instanceof Element ) {
+				$nodeName = strtolower( $node->nodeName );
+				if ( DOMUtils::hasTypeOf( $node, 'mw:LanguageVariant' ) ) {
+					return false;
+				}
+				if ( in_array( $nodeName, [ 'style', 'script', 'mw:editsection' ], true ) ) {
+					$container->removeChild( $node );
+				} elseif ( in_array( $nodeName, $allowedTags, true )
+					&& !( $nodeName === 'span' && DOMUtils::hasTypeOf( $node, 'mw:Entity' ) )
+				) {
+					$removeAttrs = [];
+					foreach ( $node->attributes as $attr ) {
+						if ( !( $nodeName === 'span' && $attr->name === 'dir'
+							&& ( $attr->value === 'rtl' || $attr->value === 'ltr' ) )
+						) {
+							$removeAttrs[] = $attr->name;
+						}
+					}
+					foreach ( $removeAttrs as $name ) {
+						$node->removeAttribute( $name );
+					}
+					if ( !$this->cleanUpTocLine( $node ) ) {
+						return false;
+					}
+					if ( $nodeName === 'span' && !$node->hasChildNodes() ) {
+						$container->removeChild( $node );
+					}
+				} else {
+					if ( $node->firstChild !== null ) {
+						$next = $node->firstChild;
+						while ( $node->firstChild !== null ) {
+							$container->insertBefore( $node->firstChild, $node );
+						}
+					}
+					$container->removeChild( $node );
+				}
+			} elseif ( $node instanceof Comment ) {
+				$container->removeChild( $node );
+			}
+			$node = $next;
+		}
+		return true;
 	}
 
 	/**
