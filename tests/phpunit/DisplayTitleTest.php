@@ -14,6 +14,10 @@ use WikitextContent;
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onSelfLinkBegin
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onParserOutputPostCacheTransform
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleParsoidLinks
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onParserAfterTidy
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::updateTocLines
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::updateTocLine
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::cleanUpTocLine
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleLink
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithOtherNamespaceName
  * @group Database
@@ -744,6 +748,82 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			$alias, null,
 			'[[U:Dingo Page|Coyote]]',
 			'Coyote'
+		];
+	}
+
+	/**
+	 * @dataProvider provideTestTableOfContentsWithParsers
+	 */
+	public function testTableOfContents( $testName, $wikitext, $expectedLines, $useParsoid ) {
+		$user = $this->getTestSysop()->getUser();
+		$this->editPage( 'Dingo TOC Page', '{{DISPLAYTITLE:Zebra}}' );
+		$this->editPage( 'Sable TOC Page', '{{DISPLAYTITLE:<span class="striped" dir="ltr">Zebra</span> Coyote}}' );
+		$this->editPage( 'Elephant TOC Page', 'Content' );
+		Title::clearCaches();
+
+		$title = Title::newFromText( 'Test Page' );
+		RequestContext::getMain()->setTitle( $title );
+		$parserOptions = new ParserOptions( $user );
+		$parserOptions->setUseParsoid( $useParsoid );
+		$contentRenderer = $this->getServiceContainer()->getContentRenderer();
+		$parserOutput = $contentRenderer->getParserOutput(
+			new WikitextContent( "__FORCETOC__\n" . $wikitext ), $title->toPageIdentity(), null, $parserOptions
+		);
+		$getLines = static fn ( $po ) => array_map(
+			static fn ( $section ) => $section->line,
+			$po->getTOCData()->getSections()
+		);
+		$this->assertSame(
+			$expectedLines,
+			$getLines( $parserOutput->runOutputPipeline( $parserOptions ) ),
+			$testName
+		);
+		if ( !$useParsoid ) {
+			// The legacy parser output itself has the lines, which the sidebar
+			// table of contents of skins such as Vector 2022 uses on MediaWiki 1.43
+			$this->assertSame( $expectedLines, $getLines( $parserOutput ), $testName );
+		}
+	}
+
+	public static function provideTestTableOfContentsWithParsers() {
+		return self::withParsers( self::provideTestTableOfContents() );
+	}
+
+	public static function provideTestTableOfContents() {
+		yield [
+			'Heading with link to page with display title',
+			'== [[Dingo TOC Page]] ==',
+			[ 'Zebra' ]
+		];
+
+		yield [
+			'Heading with text and link to page with display title',
+			"== ''Striped'' [[Dingo TOC Page]] here ==",
+			[ '<i>Striped</i> Zebra here' ]
+		];
+
+		yield [
+			'Heading with link to page with display title with markup',
+			'== [[Sable TOC Page]] ==',
+			[ '<span dir="ltr">Zebra</span> Coyote' ]
+		];
+
+		yield [
+			'Heading with link text to page with display title',
+			'== [[Dingo TOC Page|Custom]] ==',
+			[ 'Custom' ]
+		];
+
+		yield [
+			'Heading with link to page without display title',
+			'== Before [[Elephant TOC Page]] after ==',
+			[ 'Before Elephant TOC Page after' ]
+		];
+
+		yield [
+			'Headings with and without links',
+			"== Plain ==\n=== [[Dingo TOC Page]] ===\n== [[Elephant TOC Page]] ==\n== [[Dingo TOC Page]] ==",
+			[ 'Plain', 'Zebra', 'Elephant TOC Page', 'Zebra' ]
 		];
 	}
 

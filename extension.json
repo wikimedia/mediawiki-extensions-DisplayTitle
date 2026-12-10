@@ -45,6 +45,7 @@
 		"OutputPageParserOutput": "main",
 		"SelfLinkBegin": "main",
 		"ParserOutputPostCacheTransform": "main",
+		"ParserAfterTidy": "main",
 		"SkinTemplateNavigation::Universal": "main",
 		"ScribuntoExternalLibraries": "scribunto"
 	},

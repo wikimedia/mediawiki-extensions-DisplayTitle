@@ -5,6 +5,7 @@ namespace MediaWiki\Extension\DisplayTitle;
 use HtmlArmor;
 use MediaWiki\Hook\BeforePageDisplayHook;
 use MediaWiki\Hook\OutputPageParserOutputHook;
+use MediaWiki\Hook\ParserAfterTidyHook;
 use MediaWiki\Hook\ParserFirstCallInitHook;
 use MediaWiki\Hook\SelfLinkBeginHook;
 use MediaWiki\Hook\SkinTemplateNavigation__UniversalHook;
@@ -25,6 +26,7 @@ class DisplayTitleHooks implements
 	BeforePageDisplayHook,
 	HtmlPageLinkRendererBeginHook,
 	OutputPageParserOutputHook,
+	ParserAfterTidyHook,
 	SelfLinkBeginHook,
 	SkinTemplateNavigation__UniversalHook
 {
@@ -145,7 +147,24 @@ class DisplayTitleHooks implements
 		$pageTitle = RequestContext::getMain()->hasTitle() ?
 			RequestContext::getMain()->getTitle()->getPrefixedText() :
 			null;
-		$text = $this->displayTitleService->handleParsoidLinks( $text, $pageTitle );
+		$text = $this->displayTitleService->handleParsoidLinks( $text, $pageTitle, $parserOutput->getTOCData() );
+	}
+
+	/**
+	 * Implements ParserAfterTidy hook.
+	 * See https://www.mediawiki.org/wiki/Manual:Hooks/ParserAfterTidy
+	 * Show display titles of links in headings in the table of contents.
+	 *
+	 * @since 4.5
+	 * @param Parser $parser
+	 * @param string &$text
+	 */
+	public function onParserAfterTidy( $parser, &$text ) {
+		$tocData = $parser->getOutput()->getTOCData();
+		if ( $tocData === null || !$tocData->getSections() || !str_contains( $text, 'data-mw-anchor' ) ) {
+			return;
+		}
+		$this->displayTitleService->updateTocLines( $text, $tocData );
 	}
 
 	/**
