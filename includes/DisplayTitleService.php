@@ -100,8 +100,8 @@ class DisplayTitleService {
 		}
 
 		$customized = false;
+		$text = null;
 		if ( $html !== null ) {
-			$text = null;
 			if ( is_string( $html ) ) {
 				$text = str_replace( '_', ' ', $html );
 			} elseif ( is_int( $html ) ) {
@@ -143,9 +143,33 @@ class DisplayTitleService {
 					&& !$this->isPageNameWithOtherNamespaceName( $text, $target );
 			}
 		}
-		if ( !$customized ) {
-			$this->getDisplayTitle( $target, $html, $wrap );
+		if ( !$customized && $this->getDisplayTitle( $target, $displayTitle ) ) {
+			if ( $text !== null && $target->getNamespace() !== NS_MAIN
+				&& ( $text === $target->getText() || $text === $target->getSubpageText() )
+			) {
+				// The link text leaves out the namespace, as in the category links at the
+				// bottom of a page, so leave it out of the display title too.
+				$displayTitle = $this->removeNamespace( $displayTitle, $target );
+			}
+			$html = $wrap ? new HtmlArmor( $displayTitle ) : $displayTitle;
 		}
+	}
+
+	/**
+	 * Remove the namespace from the start of a display title, if it is there.
+	 *
+	 * @param string $displayTitle
+	 * @param Title $target
+	 * @return string
+	 */
+	private function removeNamespace( string $displayTitle, Title $target ): string {
+		$parts = explode( ':', $displayTitle, 2 );
+		if ( count( $parts ) < 2 || trim( $parts[1] ) === '' || str_contains( $parts[0], '<' ) ||
+			$this->contentLanguage->getNsIndex( strtr( trim( $parts[0] ), ' ', '_' ) ) !== $target->getNamespace()
+		) {
+			return $displayTitle;
+		}
+		return $parts[1];
 	}
 
 	/**
