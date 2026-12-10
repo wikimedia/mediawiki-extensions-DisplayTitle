@@ -21,6 +21,7 @@ use WikitextContent;
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleLink
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithOtherNamespaceName
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::removeNamespace
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isEndOfPageName
  * @group Database
  *
  * Elephant Page = regular content page (no display title)
@@ -657,6 +658,44 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'[[Help:Elephant Page|Elephant Page]]',
 			$extraPages,
 			'Project:Zebra'
+		];
+
+		// link to subpage in a namespace without subpages
+		$extraPages = [
+			'Kiwi Page/Subpage' => '{{DISPLAYTITLE:Zebra}}',
+			'Kiwi Page/Subpage/Leaf' => '{{DISPLAYTITLE:Coyote}}'
+		];
+
+		yield [
+			'Link to subpage in a namespace without subpages, last part of page name as link text',
+			'Test Page',
+			'[[Kiwi Page/Subpage|Subpage]]',
+			$extraPages,
+			'Zebra'
+		];
+
+		yield [
+			'Link to subpage in a namespace without subpages, last two parts of page name as link text',
+			'Test Page',
+			'[[Kiwi Page/Subpage/Leaf|Subpage/Leaf]]',
+			$extraPages,
+			'Coyote'
+		];
+
+		yield [
+			'Link to subpage in a namespace without subpages, end of a part of page name as link text',
+			'Test Page',
+			'[[Kiwi Page/Subpage|page]]',
+			$extraPages,
+			'page'
+		];
+
+		yield [
+			'Special:PrefixIndex with stripprefix',
+			'Test Page',
+			'{{Special:PrefixIndex/Kiwi Page/|stripprefix=1}}',
+			$extraPages,
+			'Zebra'
 		];
 	}
 
