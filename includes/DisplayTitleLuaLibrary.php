@@ -60,13 +60,15 @@ class DisplayTitleLuaLibrary extends LibraryBase {
 	 * Mirrors the functionality of the magic word DISPLAYTITLE.
 	 * @uses CoreParserFunctions::displaytitle, DisplayTitleLuaLibrary::toLua
 	 * @param string $newDisplayTitle the new display title for the current page
+	 * @param string|null $option noerror or noreplace, as for the magic word DISPLAYTITLE
 	 * @return string[]
 	 */
-	public function setDisplayTitle( string $newDisplayTitle ): array {
+	public function setDisplayTitle( string $newDisplayTitle, ?string $option = null ): array {
 		if ( strlen( $newDisplayTitle ) ) {
 			return $this->toLua( CoreParserFunctions::displaytitle(
 				$this->getParser(),
-				$newDisplayTitle
+				$newDisplayTitle,
+				$option ?? ''
 			) );
 		} else {
 			return [ '' ];

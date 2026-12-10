@@ -39,9 +39,10 @@ end
 --- Interface function for displaytitle.set.
 --
 -- @string displayTitle the new display title for the current page
+-- @string[opt] option noerror or noreplace, as for the magic word DISPLAYTITLE
 -- @treturn string
-function displayTitle.set(displayTitle)
-	return php.set(displayTitle)
+function displayTitle.set(displayTitle, option)
+	return php.set(displayTitle, option)
 end
 
 return displayTitle
