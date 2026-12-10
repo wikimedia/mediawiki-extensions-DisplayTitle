@@ -70,7 +70,7 @@ class DisplayTitleService {
 	 * If a link is customized by a user (e. g. [[Target|Text]])
 	 * it should remain intact. Let us assume a link is not customized if its
 	 * html is the prefixed or (to support Semantic MediaWiki queries)
-	 * non-prefixed title of the target page.
+	 * non-prefixed title of the target page, or the end of it after a slash.
 	 *
 	 * @since 1.3
 	 * @param string $pageTitle
@@ -139,20 +139,32 @@ class DisplayTitleService {
 			} else {
 				$customized = $text !== null
 					&& $text !== $target->getPrefixedText()
-					&& $text !== $target->getSubpageText()
+					&& !$this->isEndOfPageName( $text, $target )
 					&& !$this->isPageNameWithOtherNamespaceName( $text, $target );
 			}
 		}
 		if ( !$customized && $this->getDisplayTitle( $target, $displayTitle ) ) {
-			if ( $text !== null && $target->getNamespace() !== NS_MAIN
-				&& ( $text === $target->getText() || $text === $target->getSubpageText() )
-			) {
+			if ( $text !== null && $target->getNamespace() !== NS_MAIN && $this->isEndOfPageName( $text, $target ) ) {
 				// The link text leaves out the namespace, as in the category links at the
 				// bottom of a page, so leave it out of the display title too.
 				$displayTitle = $this->removeNamespace( $displayTitle, $target );
 			}
 			$html = $wrap ? new HtmlArmor( $displayTitle ) : $displayTitle;
 		}
+	}
+
+	/**
+	 * Whether the link text is the target's page name without its namespace, or the end
+	 * of it after a slash, as in Special:PrefixIndex with stripprefix. This does not
+	 * depend on whether the namespace has subpages.
+	 *
+	 * @param string $text
+	 * @param Title $target
+	 * @return bool
+	 */
+	private function isEndOfPageName( string $text, Title $target ): bool {
+		$pageName = $target->getText();
+		return $text === $pageName || ( $text !== '' && str_ends_with( $pageName, '/' . $text ) );
 	}
 
 	/**
