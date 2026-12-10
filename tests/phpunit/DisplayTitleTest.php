@@ -20,6 +20,7 @@ use WikitextContent;
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::cleanUpTocLine
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleLink
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithOtherNamespaceName
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::removeNamespace
  * @group Database
  *
  * Elephant Page = regular content page (no display title)
@@ -618,6 +619,45 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			$extraPages,
 			'Moth &amp; Fly Page'
 		];
+
+		// link to page with display title that starts with the namespace
+		$extraPages = [
+			'Help:Dingo Page' => "{{DISPLAYTITLE:Help:''Zebra''}}",
+			'Help:Dingo Page/Subpage' => "{{DISPLAYTITLE:help:''Coyote''}}",
+			'Help:Elephant Page' => '{{DISPLAYTITLE:Project:Zebra}}'
+		];
+
+		yield [
+			'Link to page with display title that starts with the namespace, no link text',
+			'Test Page',
+			'[[Help:Dingo Page]]',
+			$extraPages,
+			'Help:<i>Zebra</i>'
+		];
+
+		yield [
+			'Link to page with display title that starts with the namespace, page name as link text',
+			'Test Page',
+			'[[Help:Dingo Page|Dingo Page]]',
+			$extraPages,
+			'<i>Zebra</i>'
+		];
+
+		yield [
+			'Link to subpage with display title that starts with the namespace, subpage name as link text',
+			'Test Page',
+			'[[Help:Dingo Page/Subpage|Subpage]]',
+			$extraPages,
+			'<i>Coyote</i>'
+		];
+
+		yield [
+			'Link to page with display title that starts with another namespace, page name as link text',
+			'Test Page',
+			'[[Help:Elephant Page|Elephant Page]]',
+			$extraPages,
+			'Project:Zebra'
+		];
 	}
 
 	/**
@@ -1099,6 +1139,28 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'[[Category:dingo Category]]',
 			$extraPages,
 			'Zebra'
+		];
+
+		// link to category page with display title that starts with the namespace
+		$extraPages = [
+			'Category:Sable Category' => "{{DISPLAYTITLE:Category:''Zebra''}}",
+			'Category:Snake Category' => '{{DISPLAYTITLE:Kategorie: Zebra}}'
+		];
+
+		yield [
+			'Link to category page with display title that starts with the namespace, no link text',
+			'Test Page',
+			'[[Category:Sable Category]]',
+			$extraPages,
+			'<i>Zebra</i>'
+		];
+
+		yield [
+			'Link to category page with display title that starts with a word that is not a namespace, no link text',
+			'Test Page',
+			'[[Category:Snake Category]]',
+			$extraPages,
+			'Kategorie: Zebra'
 		];
 	}
 
