@@ -49,6 +49,7 @@ class DisplayTitleService {
 	private readonly array $excludes;
 	private readonly array $excludeLinksToNamespaces;
 	private readonly bool $followRedirects;
+	private int $prefixIndexDepth = 0;
 
 	public function __construct(
 		ServiceOptions $options,
@@ -70,7 +71,8 @@ class DisplayTitleService {
 	 * If a link is customized by a user (e. g. [[Target|Text]])
 	 * it should remain intact. Let us assume a link is not customized if its
 	 * html is the prefixed or (to support Semantic MediaWiki queries)
-	 * non-prefixed title of the target page, or the end of it after a slash.
+	 * non-prefixed title of the target page, or the end of it shown by
+	 * Special:PrefixIndex with stripprefix.
 	 *
 	 * @since 1.3
 	 * @param string $pageTitle
@@ -139,12 +141,14 @@ class DisplayTitleService {
 			} else {
 				$customized = $text !== null
 					&& $text !== $target->getPrefixedText()
-					&& !$this->isEndOfPageName( $text, $target )
+					&& !$this->isPageNameWithoutNamespace( $text, $target )
 					&& !$this->isPageNameWithOtherNamespaceName( $text, $target );
 			}
 		}
 		if ( !$customized && $this->getDisplayTitle( $target, $displayTitle ) ) {
-			if ( $text !== null && $target->getNamespace() !== NS_MAIN && $this->isEndOfPageName( $text, $target ) ) {
+			if ( $text !== null && $target->getNamespace() !== NS_MAIN
+				&& $this->isPageNameWithoutNamespace( $text, $target )
+			) {
 				// The link text leaves out the namespace, as in the category links at the
 				// bottom of a page, so leave it out of the display title too.
 				$displayTitle = $this->removeNamespace( $displayTitle, $target );
@@ -154,17 +158,38 @@ class DisplayTitleService {
 	}
 
 	/**
-	 * Whether the link text is the target's page name without its namespace, or the end
-	 * of it after a slash, as in Special:PrefixIndex with stripprefix. This does not
-	 * depend on whether the namespace has subpages.
+	 * Note the start of Special:PrefixIndex, which may be transcluded in a page.
+	 *
+	 * @since 4.5.1
+	 */
+	public function startPrefixIndex(): void {
+		$this->prefixIndexDepth++;
+	}
+
+	/**
+	 * Note the end of Special:PrefixIndex.
+	 *
+	 * @since 4.5.1
+	 */
+	public function endPrefixIndex(): void {
+		$this->prefixIndexDepth = max( 0, $this->prefixIndexDepth - 1 );
+	}
+
+	/**
+	 * Whether the link text is the target's page name without its namespace, or
+	 * its subpage name. In Special:PrefixIndex with stripprefix, the link text is
+	 * whatever is left of the page name after the prefix, which need not start at
+	 * a slash, and the namespace need not have subpages.
 	 *
 	 * @param string $text
 	 * @param Title $target
 	 * @return bool
 	 */
-	private function isEndOfPageName( string $text, Title $target ): bool {
-		$pageName = $target->getText();
-		return $text === $pageName || ( $text !== '' && str_ends_with( $pageName, '/' . $text ) );
+	private function isPageNameWithoutNamespace( string $text, Title $target ): bool {
+		if ( $text === $target->getText() || $text === $target->getSubpageText() ) {
+			return true;
+		}
+		return $this->prefixIndexDepth > 0 && $text !== '' && str_ends_with( $target->getText(), $text );
 	}
 
 	/**

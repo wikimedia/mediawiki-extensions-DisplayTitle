@@ -13,6 +13,9 @@ use MediaWiki\Linker\Hook\HtmlPageLinkRendererBeginHook;
 use MediaWiki\Linker\LinkRenderer;
 use MediaWiki\Linker\LinkTarget;
 use MediaWiki\Output\OutputPage;
+use MediaWiki\SpecialPage\Hook\SpecialPageAfterExecuteHook;
+use MediaWiki\SpecialPage\Hook\SpecialPageBeforeExecuteHook;
+use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\NamespaceInfo;
 use MediaWiki\Title\Title;
 use Parser;
@@ -28,7 +31,9 @@ class DisplayTitleHooks implements
 	OutputPageParserOutputHook,
 	ParserAfterTidyHook,
 	SelfLinkBeginHook,
-	SkinTemplateNavigation__UniversalHook
+	SkinTemplateNavigation__UniversalHook,
+	SpecialPageAfterExecuteHook,
+	SpecialPageBeforeExecuteHook
 {
 	public function __construct(
 		private readonly DisplayTitleService $displayTitleService,
@@ -181,6 +186,34 @@ class DisplayTitleHooks implements
 	 */
 	public function onSelfLinkBegin( $nt, &$html, &$trail, &$prefix, &$ret ) {
 		$this->displayTitleService->handleLink( $nt->getPrefixedText(), $nt, $html, false );
+	}
+
+	/**
+	 * Implements SpecialPageBeforeExecute hook.
+	 * See https://www.mediawiki.org/wiki/Manual:Hooks/SpecialPageBeforeExecute
+	 *
+	 * @since 4.5.1
+	 * @param SpecialPage $special
+	 * @param string|null $subPage
+	 */
+	public function onSpecialPageBeforeExecute( $special, $subPage ) {
+		if ( $special->getName() === 'Prefixindex' ) {
+			$this->displayTitleService->startPrefixIndex();
+		}
+	}
+
+	/**
+	 * Implements SpecialPageAfterExecute hook.
+	 * See https://www.mediawiki.org/wiki/Manual:Hooks/SpecialPageAfterExecute
+	 *
+	 * @since 4.5.1
+	 * @param SpecialPage $special
+	 * @param string|null $subPage
+	 */
+	public function onSpecialPageAfterExecute( $special, $subPage ) {
+		if ( $special->getName() === 'Prefixindex' ) {
+			$this->displayTitleService->endPrefixIndex();
+		}
 	}
 
 	/**

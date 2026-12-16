@@ -21,7 +21,11 @@ use WikitextContent;
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::handleLink
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithOtherNamespaceName
  * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::removeNamespace
- * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isEndOfPageName
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::isPageNameWithoutNamespace
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::startPrefixIndex
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleService::endPrefixIndex
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onSpecialPageBeforeExecute
+ * @covers \MediaWiki\Extension\DisplayTitle\DisplayTitleHooks::onSpecialPageAfterExecute
  * @group Database
  *
  * Elephant Page = regular content page (no display title)
@@ -671,7 +675,7 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'Test Page',
 			'[[Kiwi Page/Subpage|Subpage]]',
 			$extraPages,
-			'Zebra'
+			'Subpage'
 		];
 
 		yield [
@@ -679,7 +683,7 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 			'Test Page',
 			'[[Kiwi Page/Subpage/Leaf|Subpage/Leaf]]',
 			$extraPages,
-			'Coyote'
+			'Subpage/Leaf'
 		];
 
 		yield [
@@ -691,11 +695,51 @@ class DisplayTitleTest extends MediaWikiIntegrationTestCase {
 		];
 
 		yield [
+			'Link to subpage in a namespace with subpages, last two parts of page name as link text',
+			'Test Page',
+			'[[Help:Kiwi Page/Subpage/Leaf|Subpage/Leaf]]',
+			[ 'Help:Kiwi Page/Subpage/Leaf' => '{{DISPLAYTITLE:Coyote}}' ],
+			'Subpage/Leaf'
+		];
+
+		yield [
 			'Special:PrefixIndex with stripprefix',
 			'Test Page',
 			'{{Special:PrefixIndex/Kiwi Page/|stripprefix=1}}',
 			$extraPages,
 			'Zebra'
+		];
+
+		yield [
+			'Special:PrefixIndex with stripprefix, subpage of subpage',
+			'Test Page',
+			'{{Special:PrefixIndex/Kiwi Page/|stripprefix=1}}',
+			$extraPages,
+			'Coyote'
+		];
+
+		yield [
+			'Special:PrefixIndex with stripprefix, prefix without a trailing slash',
+			'Test Page',
+			'{{Special:PrefixIndex/Kiwi Page|stripprefix=1}}',
+			$extraPages,
+			'Zebra'
+		];
+
+		yield [
+			'Special:PrefixIndex with stripprefix, prefix without a trailing slash, subpage of subpage',
+			'Test Page',
+			'{{Special:PrefixIndex/Kiwi Page|stripprefix=1}}',
+			$extraPages,
+			'Coyote'
+		];
+
+		yield [
+			'Link after Special:PrefixIndex, last part of page name as link text',
+			'Test Page',
+			"{{Special:PrefixIndex/Kiwi Page/|stripprefix=1}}\n[[Kiwi Page/Subpage/Leaf|Leaf]]",
+			$extraPages,
+			'Leaf'
 		];
 	}
 
